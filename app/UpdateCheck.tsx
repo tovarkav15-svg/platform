@@ -3,38 +3,44 @@
 import { useEffect, useState } from "react";
 
 const BASE = process.env.NODE_ENV === "production" ? "/platform" : "";
-const MINE = process.env.NEXT_PUBLIC_BUILD;
+const BUILD = Number(process.env.NEXT_PUBLIC_BUILD);
 
-/** Открытая вкладка, установленное приложение или Telegram сами подтягивают новую версию сайта.
- *  Вернулся на вкладку и ничего не печатаешь — тихо перезагружаем. Иначе — плашка «Обновить». */
 export function UpdateCheck() {
   const [fresh, setFresh] = useState(false);
+
   useEffect(() => {
-    if (!MINE) return;
-    let busy = false;
-    const typing = () => {
-      const a = document.activeElement as HTMLElement | null;
-      return !!a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable);
-    };
-    async function check(onReturn: boolean) {
-      if (busy || document.visibilityState !== "visible") return;
-      busy = true;
+    if (!Number.isSafeInteger(BUILD) || BUILD <= 0) return;
+    let pending = false;
+    let disposed = false;
+
+    async function check() {
+      if (pending || document.visibilityState !== "visible") return;
+      pending = true;
       try {
-        const r = await fetch(`${BASE}/version.json?t=${Date.now()}`, { cache: "no-store" });
-        const { v } = await r.json();
-        if (v && v !== MINE) {
-          if (onReturn && !typing()) window.location.reload();
-          else setFresh(true);
+        const response = await fetch(`${BASE}/version.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!response.ok) return;
+        const { v } = await response.json();
+        if (!disposed && typeof v === "string" && /^\d+$/.test(v) && Number.isSafeInteger(Number(v))) {
+          setFresh(Number(v) > BUILD);
         }
-      } catch { /* нет сети — проверим позже */ }
-      busy = false;
+      } catch {
+        // При следующем обращении сеть может восстановиться.
+      } finally {
+        pending = false;
+      }
     }
-    const onVis = () => check(true);
-    document.addEventListener("visibilitychange", onVis);
-    const id = setInterval(() => check(false), 3 * 60 * 1000);
-    const first = setTimeout(() => check(true), 4000);
-    return () => { document.removeEventListener("visibilitychange", onVis); clearInterval(id); clearTimeout(first); };
+
+    document.addEventListener("visibilitychange", check);
+    const interval = setInterval(check, 3 * 60 * 1000);
+    const first = setTimeout(check, 4000);
+    return () => {
+      disposed = true;
+      document.removeEventListener("visibilitychange", check);
+      clearInterval(interval);
+      clearTimeout(first);
+    };
   }, []);
+
   if (!fresh) return null;
   return (
     <button type="button" className="upd-pill" onClick={() => window.location.reload()}>

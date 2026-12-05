@@ -1,0 +1,212 @@
+.shell {
+  --team-paper: #f5f4ee;
+  --team-ink: #171d17;
+  --team-muted: #505b4f;
+  --team-line: #d7ddce;
+  --team-accent: #d9ff72;
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  min-height: 100dvh;
+  background: var(--team-paper);
+  color: var(--team-ink);
+  font-family: Archivo, sans-serif;
+  color-scheme: light;
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+  padding: 28px 16px;
+  background: #19241b;
+  color: #f3f5eb;
+}
+
+.brand, .nav button, .back {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  border-radius: 9px;
+  padding: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.brand, .nav button { cursor: pointer; }
+.brand { font-size: 19px; white-space: nowrap; }
+.brand span {
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 33px;
+  border-radius: 8px;
+  background: var(--team-accent);
+  color: #19241b;
+  font-weight: 900;
+}
+.nav { display: grid; gap: 5px; }
+.nav button:hover, .nav button[aria-current] { background: #304132; }
+.nav button[aria-current] span { color: var(--team-accent); }
+.back { margin-top: auto; font-size: 14px; }
+
+.main { min-width: 0; }
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px clamp(16px, 4vw, 48px);
+  border-bottom: 1px solid var(--team-line);
+  font-weight: 700;
+}
+.header small {
+  margin-left: 6px;
+  padding: 3px 6px;
+  border: 1px solid var(--team-line);
+  border-radius: 5px;
+  color: var(--team-muted);
+}
+.account { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.content {
+  display: grid;
+  gap: 20px;
+  max-width: 1250px;
+  margin: 0 auto;
+  padding: clamp(16px, 4vw, 48px);
+}
+.titleBar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.titleBar h1 { margin: 0; font-size: clamp(36px, 6vw, 62px); line-height: 1; letter-spacing: -.055em; overflow-wrap: anywhere; }
+.titleBar p { margin: 10px 0 0; color: var(--team-muted); }
+.titleBar p:empty { display: none; }
+.primary {
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid #222e22;
+  border-radius: 8px;
+  background: var(--team-accent);
+  color: var(--team-ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 750;
+}
+.primary:hover { background: #cbef68; }
+
+.metrics, .cards, .form {
+  display: grid;
+  gap: 10px;
+}
+.metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); }
+.metrics button, .panel, .card, .form {
+  min-width: 0;
+  border: 1px solid var(--team-line);
+  border-radius: 13px;
+  background: #fffef9;
+  color: inherit;
+  padding: clamp(12px, 2vw, 20px);
+}
+.metrics button, .card {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  text-align: left;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.metrics button, button.card { cursor: pointer; }
+.metrics button:first-child { background: #e9f4d0; }
+.metrics button:hover, button.card:hover { border-color: #577050; }
+.metrics strong { font-size: 38px; line-height: 1.05; }
+.metrics span, .card small, .empty, .footer { color: var(--team-muted); font-size: 13px; }
+.card strong { font-size: 20px; }
+
+.panel h2 { margin: 0 0 14px; font-size: 19px; }
+.panel h2 small { margin-left: 6px; color: var(--team-muted); font-size: 13px; }
+.projectRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(118px, auto) minmax(65px, auto);
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 4px;
+  border: 0;
+  border-top: 1px solid var(--team-line);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.projectRow:hover { background: #f5f7ed; }
+.projectRow strong { overflow-wrap: anywhere; }
+.projectRow small { display: block; color: var(--team-muted); margin-top: 4px; }
+.projectRow time { font-size: 13px; justify-self: end; }
+.status, .late {
+  width: fit-content;
+  border-radius: 5px;
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.status { background: #e7eedf; color: #31452b; }
+.late { background: #f7ded6; color: #8d2d1b; }
+.filters, .details, .task, .addTask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.filters { margin-bottom: 14px; }
+.filters button {
+  padding: 6px 9px;
+  border: 1px solid var(--team-line);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.filters button[aria-pressed="true"] { background: #e9f4d0; }
+.details { margin-bottom: 20px; }
+.details label, .form label { display: grid; gap: 5px; font-size: 13px; min-width: 0; }
+.task { justify-content: space-between; border-top: 1px solid var(--team-line); padding: 10px 0; }
+.task label { display: flex; gap: 8px; align-items: center; overflow-wrap: anywhere; }
+.task label:has(input:checked) span { color: var(--team-muted); text-decoration: line-through; }
+.addTask { margin-top: 10px; }
+.form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); align-items: end; }
+.form input, .form select, .details input, .details select, .task select, .addTask input {
+  min-height: 42px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px;
+  border: 1px solid var(--team-line);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--team-ink);
+  font: inherit;
+}
+.addTask input { flex: 1 1 200px; }
+.textButton {
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: #2a5434;
+  text-align: left;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.footer { margin-top: 4px; }
+
+@media (max-width: 740px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .rail { gap: 8px; padding: 10px 12px; }
+  .nav { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .nav button { padding: 6px 3px; justify-content: center; font-size: 12px; gap: 4px; }
+  .back { padding: 3px; }
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 410px) {
+  .projectRow { grid-template-columns: minmax(0, 1fr) auto; }
+  .projectRow time { grid-column: 2; }
+}

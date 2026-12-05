@@ -3,9 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { isOwner, supabase, type Profile } from "@/lib/supabase";
-import { useSession } from "@/lib/session";
-import { TeamPreview } from "./TeamPreview";
+import { supabase, type Profile } from "@/lib/supabase";
 import { rub } from "@/lib/workspace";
 import { today } from "@/lib/plans";
 import { TopBar } from "../TopBar";
@@ -21,7 +19,7 @@ import { Projects } from "./Projects";
 import { Habits } from "./Habits";
 import { iso, addDays } from "@/lib/plans";
 
-type Tab = "team" | "overview" | "day" | "clients" | "projects" | "plans" | "habits" | "finance" | "notes";
+type Tab = "overview" | "day" | "clients" | "projects" | "plans" | "habits" | "finance" | "notes";
 const TABS: { id: Tab; label: string; sub: string; icon: string }[] = [
   { id: "overview", label: "Обзор", sub: "Главное на сегодня", icon: "◎" },
   { id: "day", label: "Планирование дня", sub: "Расписание по часам", icon: "◑" },
@@ -33,23 +31,17 @@ const TABS: { id: Tab; label: string; sub: string; icon: string }[] = [
   { id: "notes", label: "Заметки", sub: "Проекты, идеи, списки", icon: "✎" },
 ];
 
-const TEAM_TAB = { id: "team", label: "Relic Team", sub: "Рабочее пространство агентства", icon: "◈" } as const;
-
 type Counters = { inWork: number; today: number; profit: number; projects: number; burning: number };
 
 export function WorkspaceView({ me }: { me: Profile | null }) {
   const sp = useSearchParams();
   const router = useRouter();
-  const { ready, session } = useSession();
-  const canPreviewTeam = ready && !!me && session?.user.id === me.id && isOwner(me.role)
-    && (me.username === "awiny" || me.username === "fedonko");
-  const tabs = canPreviewTeam ? [...TABS, TEAM_TAB] : TABS;
-  const tab: Tab = tabs.find((t) => t.id === sp.get("tab"))?.id ?? "overview";
+  const tab: Tab = TABS.find((t) => t.id === sp.get("tab"))?.id ?? "overview";
   const [counters, setCounters] = useState<Counters | null>(null);
   const nav = useRef<HTMLElement>(null);
   const [pill, setPill] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
 
-  useEffect(() => { document.title = `Workspace · ${(tab === "team" ? TEAM_TAB : TABS.find((t) => t.id === tab)!).label}`; }, [tab]);
+  useEffect(() => { document.title = `Workspace · ${TABS.find((t) => t.id === tab)!.label}`; }, [tab]);
 
   // Живые счётчики в боковой панели
   useEffect(() => {
@@ -82,7 +74,7 @@ export function WorkspaceView({ me }: { me: Profile | null }) {
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [tab, counters, canPreviewTeam]);
+  }, [tab, counters]);
 
   const count = (id: Tab) => {
     if (!counters) return null;
@@ -95,7 +87,6 @@ export function WorkspaceView({ me }: { me: Profile | null }) {
 
   const body = !me ? <div className="skeleton profile-skeleton" /> : (
     <div key={tab} className="ws2-body">
-      {tab === "team" && canPreviewTeam && <TeamPreview key={me.id} />}
       {tab === "overview" && <Overview userId={me.id} name={me.display_name} />}
       {tab === "clients" && <Clients userId={me.id} />}
       {tab === "projects" && <Projects userId={me.id} />}
@@ -124,7 +115,7 @@ export function WorkspaceView({ me }: { me: Profile | null }) {
 
           <nav className="ws2-nav" ref={nav} aria-label="Разделы Workspace">
             {pill && <span className="ws2-pill" style={{ transform: `translate(${pill.left}px, ${pill.top}px)`, width: pill.width, height: pill.height }} />}
-            {tabs.map((t) => (
+            {TABS.map((t) => (
               <Link key={t.id} data-tab={t.id} href={`/workspace/?tab=${t.id}`} replace scroll={false}
                 className={`ws2-link ws2-${t.id}`} aria-current={tab === t.id ? "page" : undefined}>
                 <i className="ws2-ico">{t.icon}</i>

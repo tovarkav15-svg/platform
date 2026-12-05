@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { signOut, useSession } from "@/lib/session";
+import { canAccessRelicTeam } from "@/lib/team-access";
 import { supabase } from "@/lib/supabase";
 import { profileHref, chatHref } from "@/lib/links";
 import { NavTabs } from "./NavTabs";
@@ -14,7 +15,7 @@ import { InstallButton } from "./InstallApp";
 import { CommandBar } from "./CommandBar";
 
 export function TopBar() {
-  const { ready, me, refreshMe } = useSession();
+  const { ready, session, me, refreshMe } = useSession();
   const router = useRouter();
   const [menu, setMenu] = useState(false);
   const [confirmOut, setConfirmOut] = useState(false);
@@ -52,6 +53,9 @@ export function TopBar() {
                     <span><b>{me.display_name}</b><small>@{me.username}</small><PresenceLabel userId={me.id} /></span>
                   </div>
                   <Link role="menuitem" href={profileHref(me.username)} onClick={() => setMenu(false)}><i>◉</i>Мой профиль</Link>
+                  {canAccessRelicTeam(ready, session?.user.id, me) && (
+                    <Link role="menuitem" href="/team/" onClick={() => setMenu(false)}><i>◈</i>Relic Team ↗</Link>
+                  )}
                   <Link role="menuitem" href="/settings/" onClick={() => setMenu(false)}><i>✎</i>Настройки и оформление</Link>
                   {focusLeft(me.focus_until) > 0 && (
                     <button role="menuitem" type="button" onClick={async () => {
