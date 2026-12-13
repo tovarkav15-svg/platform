@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase, isOwner, banInfo, PROFILE_CARD, type ProfileCard } from "@/lib/supabase";
 import { useRequireMe } from "@/lib/session";
 import { profileHref } from "@/lib/links";
+import { TeamEntry } from "../TeamEntry";
 import { TopBar } from "../TopBar";
 import { Avatar } from "../Avatar";
 import { JobBadge, rub, type JobRow } from "../jobs/JobCard";
@@ -65,6 +66,7 @@ export default function ModerationPage() {
       <main className="page wide md">
         <header className="md-head">
           <div><span className="label">Relic · только для команды</span><h1 className="md-title">Модерация</h1></div>
+          <TeamEntry />
           <nav className="md-tabs">
             {TABS.map((t) => (
               <button key={t.id} type="button" className="md-tab" aria-current={tab === t.id ? "page" : undefined} onClick={() => router.replace(`/moderation/?tab=${t.id}`, { scroll: false })}>

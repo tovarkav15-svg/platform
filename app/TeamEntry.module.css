@@ -1,0 +1,25 @@
+.entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 12px;
+  background: #07583c;
+  color: #e0ffab;
+  box-shadow: inset 0 0 0 1px #ffffff20;
+  font: 700 15px Archivo, sans-serif;
+  letter-spacing: -.025em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.entry:hover { background: #08734e; color: white; }
+.entry span { font-size: 19px; }
+:global(.topbar) > .entry { margin-right: auto; }
+@media (max-width: 760px) {
+  :global(.topbar):has(> .entry) > :global(.relic-logo) { display: none; }
+  :global(.topbar):has(> .entry) { column-gap: 6px; }
+  .entry { padding: 0 10px; font-size: 14px; gap: 5px; }
+}

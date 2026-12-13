@@ -7,6 +7,7 @@ import { signOut, useSession } from "@/lib/session";
 import { canAccessRelicTeam } from "@/lib/team-access";
 import { supabase } from "@/lib/supabase";
 import { profileHref, chatHref } from "@/lib/links";
+import { TeamEntry } from "./TeamEntry";
 import { NavTabs } from "./NavTabs";
 import { Avatar, PresenceLabel } from "./Avatar";
 import { FocusButton, focusLeft } from "./focus/Focus";
@@ -37,6 +38,7 @@ export function TopBar() {
       <Link href="/" className="logo relic-logo">relic<i aria-hidden="true" /></Link>
       {me ? (
         <>
+          <TeamEntry />
           <NavTabs me={me} />
           <CommandBar me={me} />
           <div className="topbar-me">

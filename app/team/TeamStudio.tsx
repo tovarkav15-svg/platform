@@ -45,6 +45,10 @@ export function TeamStudio({ profile }: { profile: Profile }) {
     }
   }, [storageKey, studio]);
 
+  useEffect(() => {
+    document.title = `${view} · Relic Team`;
+  }, [view]);
+
   const date = today();
   const week = iso(addDays(new Date(), 6));
   const active = studio.projects.filter((project) => project.stage !== "Сдан");
@@ -108,12 +112,21 @@ export function TeamStudio({ profile }: { profile: Profile }) {
   };
   const attention = [...new Map([...late, ...review, ...due].map((project) => [project.id, project])).values()];
 
+  const openTasks = active.flatMap((project) => project.tasks.filter((task) => !task.done));
+  const unassigned = openTasks.filter((task) => !task.assignee);
+  const groups = [...MEMBERS, { id: "", name: "Без исполнителя", role: "Назначить ответственного" }];
+
   function projectList(projects: Project[], empty: string) {
     return projects.length ? projects.map((project) => {
       const overdue = project.stage !== "Сдан" && project.deadline < date;
       return (
         <button key={project.id} type="button" className={s.projectRow} onClick={() => openProject(project.id)}>
+          <span className={s.initial} aria-hidden="true">{clientName(project.clientId).slice(0, 1)}</span>
           <span><strong>{project.name}</strong><small>{clientName(project.clientId)}</small></span>
+          <span className={s.progress}>
+            <progress aria-label="Готовность задач" value={project.tasks.filter((task) => task.done).length} max={project.tasks.length || 1} />
+            {project.tasks.filter((task) => task.done).length}/{project.tasks.length}
+          </span>
           <span className={overdue ? s.late : s.status}>{overdue ? "Просрочено" : project.stage}</span>
           <time dateTime={project.deadline}>{dueLabel(project.deadline)}</time>
         </button>
@@ -125,7 +138,7 @@ export function TeamStudio({ profile }: { profile: Profile }) {
     <main className={s.shell}>
       <aside className={s.rail}>
         <button type="button" className={s.brand} onClick={() => navigate("Обзор")}>
-          <span aria-hidden="true">R</span><strong>Relic Team</strong>
+          <span aria-hidden="true" className={s.mark} /><strong>Relic <em>Team</em></strong>
         </button>
         <nav className={s.nav} aria-label="Relic Team">
           {VIEWS.map((item, index) => (
@@ -143,11 +156,15 @@ export function TeamStudio({ profile }: { profile: Profile }) {
           <span className={s.account}><Avatar name={profile.display_name} avatar={profile.avatar} accent={profile.accent} size={28} />{profile.display_name}</span>
         </header>
         <div className={s.content}>
-          <div className={s.titleBar}>
+          <div className={s.titleBar} data-overview={view === "Обзор"}>
+            {view === "Обзор" && <div className={s.waves} aria-hidden="true">
+              {Array.from({ length: 28 }, (_, i) => <i key={i} style={{ transform: `rotate(${i * 3.2}deg) translateX(${i * 2}px)` }} />)}
+            </div>}
             <div>
               {view === "Проекты" && selected && <button className={s.textButton} type="button" onClick={() => showProjects("Все")}>← Все проекты</button>}
+              {view === "Обзор" && <time dateTime={date}>{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</time>}
               <h1>{titles[view]}</h1>
-              <p>{view === "Обзор" ? "Сроки, согласования и работа студии." : view === "Проекты" && selected ? clientName(selected.clientId) : ""}</p>
+              <p>{view === "Обзор" ? `Открытых задач: ${openTasks.length} · Без исполнителя: ${unassigned.length}` : view === "Проекты" && selected ? clientName(selected.clientId) : ""}</p>
             </div>
             <button type="button" className={s.primary} aria-expanded={creating} onClick={() => setCreating(!creating)}>
               {creating ? "Закрыть форму" : "+ Новый проект"}
@@ -166,10 +183,22 @@ export function TeamStudio({ profile }: { profile: Profile }) {
                 <button key={id} type="button" onClick={() => showProjects(id)}><span>{label}</span><strong>{count}</strong></button>
               ))}
             </section>
+            <div className={s.overview}>
             <section className={s.panel}>
               <h2>Требуют внимания</h2>
               {projectList(attention, "Ближайших сдач, просрочек и согласований нет.")}
             </section>
+            <section className={s.panel}>
+              <h2>Загрузка команды</h2>
+              {groups.map((member) => {
+                const count = openTasks.filter((task) => task.assignee === member.id).length;
+                return <button type="button" className={s.load} key={member.id} onClick={() => navigate("Команда")}>
+                  <span>{member.name}</span><b>{count}</b>
+                  <progress value={count} max={openTasks.length || 1} aria-label={member.name} />
+                </button>;
+              })}
+            </section>
+            </div>
           </>}
 
           {view === "Проекты" && (selected ? (
@@ -195,7 +224,7 @@ export function TeamStudio({ profile }: { profile: Profile }) {
           </div>}
 
           {view === "Команда" && <div className={s.cards}>
-            {MEMBERS.map((member) => {
+            {groups.map((member) => {
               const assigned = active.flatMap((project) => project.tasks
                 .filter((task) => task.assignee === member.id && !task.done)
                 .map((task) => ({ task, project })));
