@@ -1,307 +1,331 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { addDays, dueLabel, iso, today } from "@/lib/plans";
+import { rub } from "@/lib/workspace";
 import type { Profile } from "@/lib/supabase";
 import { Avatar } from "../Avatar";
-import { MEMBERS, STAGES, seedStudio, type Project, type Stage, type Studio, type Task } from "./model";
+import { CashChart, Metrics, ProjectBreakdown, projectStats, shortDate, taskGroup, TaskRing, TASK_FILTERS, type Category, type TaskFilter } from "./Analytics";
+import { EditorDialog, type Editor } from "./Editors";
+import { Icon } from "./Icon";
+import { dueOf, periodData, seedStudio, STAGES, upgradeStudio, weekLoad, type Assignment, type Project, type Studio } from "./model";
 import s from "./team.module.css";
 
-const VIEWS = ["Обзор", "Проекты", "Клиенты", "Команда"] as const;
+const VIEWS = ["Обзор", "Аналитика", "Проекты", "Задачи", "Команда", "Клиенты"] as const;
 type View = typeof VIEWS[number];
-const FILTERS = ["Все", "Активные", "Сдачи за 7 дней", "Просрочено", "На согласовании"] as const;
+const FILTERS = ["Все", "Активные", "Сдачи за 7 дней", "Просрочено", "На согласовании", "Сдан"] as const;
 type Filter = typeof FILTERS[number];
+const titles = { Обзор: "Обзор агентства", Аналитика: "Финансовая аналитика", Проекты: "Проекты", Задачи: "Задачи", Команда: "Команда", Клиенты: "Клиенты" };
+const actions = { Обзор: "Новый проект", Проекты: "Новый проект", Команда: "Участник", Задачи: "Новая задача", Аналитика: "Операция", Клиенты: "Новый проект" };
 
 function loadStudio(key: string) {
   try {
-    const saved = window.localStorage.getItem(key);
-    if (saved) {
-      const studio = JSON.parse(saved) as Studio;
-      if (Array.isArray(studio.clients) && Array.isArray(studio.projects)) return studio;
-    }
+    const saved = localStorage.getItem(key);
+    if (saved) return upgradeStudio(JSON.parse(saved));
+    return seedStudio();
   } catch {
-    // Без доступа к хранилищу студия работает до закрытия страницы.
+    return null;
   }
-  return seedStudio();
+}
+
+function Bar({ value, max }: { value: number; max: number }) {
+  return <span className={s.track} aria-hidden="true"><i style={{ width: Math.min(100, 100 * value / (max || 1)) + "%" }} /></span>;
 }
 
 export function TeamStudio({ profile }: { profile: Profile }) {
   const storageKey = `relic:team:studio:v1:${profile.id}`;
-  const [studio, setStudio] = useState(() => loadStudio(storageKey));
-  const [saved, setSaved] = useState(true);
-  const [view, setView] = useState<View>("Обзор");
-  const [filter, setFilter] = useState<Filter>("Все");
-  const [clientFilter, setClientFilter] = useState("");
-  const [openId, setOpenId] = useState("");
-  const [creating, setCreating] = useState(false);
-
+  const [initial] = useState(() => loadStudio(storageKey));
+  const [studio, setStudio] = useState(initial ?? seedStudio);
+  const [saved, setSaved] = useState(!!initial);
   useEffect(() => {
+    if (!initial) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(studio));
-      setSaved(true);
+      localStorage.setItem(storageKey, JSON.stringify(initial));
     } catch {
       setSaved(false);
     }
-  }, [storageKey, studio]);
+  }, [storageKey, initial]);
+  const [view, setView] = useState<View>("Обзор");
+  const [days, setDays] = useState(30);
+  const [date, setDate] = useState(today);
+  const [category, setCategory] = useState<Category>("balance");
+  const [filter, setFilter] = useState<Filter>("Все");
+  const [clientFilter, setClientFilter] = useState("");
+  const [taskFilter, setTaskFilter] = useState<TaskFilter>("Все");
+  const [who, setWho] = useState("all");
+  const [openId, setOpenId] = useState("");
+  const [undo, setUndo] = useState<{ studio: Studio; text: string } | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+
+  useEffect(() => {
+    const tick = setInterval(() => setDate(today()), 60000);
+    return () => clearInterval(tick);
+  }, []);
 
   useEffect(() => {
     document.title = `${view} · Relic Team`;
   }, [view]);
 
-  const date = today();
-  const week = iso(addDays(new Date(), 6));
-  const active = studio.projects.filter((project) => project.stage !== "Сдан");
-  const due = active.filter((project) => project.deadline >= date && project.deadline <= week);
-  const late = active.filter((project) => project.deadline < date);
-  const review = active.filter((project) => project.stage === "На согласовании");
-  const queues = { "Все": studio.projects, "Активные": active, "Сдачи за 7 дней": due, "Просрочено": late, "На согласовании": review };
-  const visible = queues[filter].filter((project) => !clientFilter || project.clientId === clientFilter);
-  const selected = studio.projects.find((project) => project.id === openId);
-  const clientName = (id: string) => studio.clients.find((client) => client.id === id)?.name ?? "Без клиента";
+  useEffect(() => {
+    if (!undo) return;
+    const timeout = setTimeout(() => setUndo(null), 6500);
+    return () => clearTimeout(timeout);
+  }, [undo]);
+
+  function save(next: Studio, projectId?: string, message?: string) {
+    setUndo(message ? { studio, text: message } : null);
+    setStudio(next);
+    if (initial) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        setSaved(true);
+      } catch {
+        setSaved(false);
+      }
+    }
+    setEditor(null);
+    if (projectId) openProject(projectId);
+  }
 
   function navigate(next: View) {
     setView(next);
     setFilter("Все");
     setClientFilter("");
+    setTaskFilter("Все");
+    setWho("all");
     setOpenId("");
-    setCreating(false);
-  }
-
-  function showProjects(next: Filter, clientId = "") {
-    navigate("Проекты");
-    setFilter(next);
-    setClientFilter(clientId);
+    setCategory("balance");
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function openProject(id: string) {
-    showProjects("Все");
+    navigate("Проекты");
     setOpenId(id);
   }
 
-  function changeProject(id: string, change: (project: Project) => Project) {
-    setStudio((current) => ({ ...current, projects: current.projects.map((project) => project.id === id ? change(project) : project) }));
+  function showTasks(next: TaskFilter, member = "all") {
+    navigate("Задачи");
+    setTaskFilter(next);
+    setWho(member);
   }
 
-  function createProject(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const name = String(data.get("name")).trim();
-    const newClient = String(data.get("newClient") ?? "").trim();
-    const deadline = String(data.get("deadline"));
-    const existing = String(data.get("client"));
-    if (!name || !deadline || (!existing && !newClient)) return;
-    const clientId = existing || crypto.randomUUID();
-    const id = crypto.randomUUID();
-    const titles = data.get("template") === "delivery"
-      ? ["Собрать бриф", "Подготовить первый вариант", "Согласовать результат", "Передать материалы"]
-      : [];
-    const tasks = titles.map((title) => ({ id: crypto.randomUUID(), title, assignee: "", done: false }));
-    setStudio((current) => ({
-      clients: existing ? current.clients : [...current.clients, { id: clientId, name: newClient }],
-      projects: [...current.projects, { id, clientId, name, deadline, stage: "В работе", tasks }],
-    }));
-    openProject(id);
+  function create() {
+    setUndo(null);
+    if (view === "Команда") setEditor({ kind: "Участник" });
+    else if (view === "Аналитика") setEditor({ kind: "Операция" });
+    else if (view === "Задачи" || openId) setEditor({ kind: "Задача", projectId: openId || active[0]?.id || studio.projects[0]?.id });
+    else setEditor({ kind: "Проект" });
   }
 
-  const titles = {
-    "Обзор": "Рабочий стол",
-    "Проекты": selected?.name ?? "Проекты",
-    "Клиенты": "Клиенты",
-    "Команда": "Загрузка команды",
+  const week = iso(addDays(new Date(date + "T12:00:00"), 6));
+  const active = studio.projects.filter((project) => project.stage !== "Сдан");
+  const queues = {
+    "Все": studio.projects, "Активные": active,
+    "Сдачи за 7 дней": active.filter((p) => p.deadline >= date && p.deadline <= week),
+    "Просрочено": active.filter((p) => p.deadline < date),
+    "На согласовании": active.filter((p) => p.stage === "На согласовании"),
+    "Сдан": studio.projects.filter((p) => p.stage === "Сдан"),
   };
-  const attention = [...new Map([...late, ...review, ...due].map((project) => [project.id, project])).values()];
+  const visible = queues[filter].filter((p) => !clientFilter || p.clientId === clientFilter);
+  const clientName = (id: string) => studio.clients.find((client) => client.id === id)?.name ?? "Без клиента";
+  const memberName = (id: string) => studio.members.find((member) => member.id === id)?.name ?? "Без исполнителя";
+  const stats = projectStats(studio);
+  const selected = stats.find((row) => row.project.id === openId);
+  const report = periodData(studio.payments, days, date);
+  const entries = report.entries.filter((item) => category === "balance" || item.kind === category).sort((a, b) => b.date.localeCompare(a.date));
+  const debt = stats.reduce((sum, item) => sum + item.debt, 0);
+  const rows = studio.projects.flatMap((project) => project.tasks.map((task) => ({ project, task })))
+    .sort((a, b) => Number(a.task.done) - Number(b.task.done) || Number(!!b.task.urgent) - Number(!!a.task.urgent) || dueOf(a).localeCompare(dueOf(b)));
+  const filtered = rows.filter((row) => {
+    if (who !== "all" && row.task.assignee !== who) return false;
+    if (taskFilter === "Без исполнителя") return !row.task.assignee && !row.task.done;
+    if (taskFilter === "Срочные") return row.task.urgent && !row.task.done;
+    return taskFilter === "Все" || taskGroup(row, date) === taskFilter;
+  });
 
-  const openTasks = active.flatMap((project) => project.tasks.filter((task) => !task.done));
-  const unassigned = openTasks.filter((task) => !task.assignee);
-  const groups = [...MEMBERS, { id: "", name: "Без исполнителя", role: "Назначить ответственного" }];
-
-  function projectList(projects: Project[], empty: string) {
-    return projects.length ? projects.map((project) => {
-      const overdue = project.stage !== "Сдан" && project.deadline < date;
-      return (
-        <button key={project.id} type="button" className={s.projectRow} onClick={() => openProject(project.id)}>
-          <span className={s.initial} aria-hidden="true">{clientName(project.clientId).slice(0, 1)}</span>
-          <span><strong>{project.name}</strong><small>{clientName(project.clientId)}</small></span>
-          <span className={s.progress}>
-            <progress aria-label="Готовность задач" value={project.tasks.filter((task) => task.done).length} max={project.tasks.length || 1} />
-            {project.tasks.filter((task) => task.done).length}/{project.tasks.length}
-          </span>
-          <span className={overdue ? s.late : s.status}>{overdue ? "Просрочено" : project.stage}</span>
-          <time dateTime={project.deadline}>{dueLabel(project.deadline)}</time>
-        </button>
-      );
-    }) : <p className={s.empty}>{empty}</p>;
+  function toggle({ task, project }: Assignment) {
+    const tasks = project.tasks.map((item) => item.id === task.id ? { ...item, done: !item.done } : item);
+    save({ ...studio, projects: studio.projects.map((item) => item.id === project.id ? { ...project, tasks } : item) },
+      undefined, task.done ? "Задача снова в работе" : "Задача выполнена");
   }
 
-  return (
-    <main className={s.shell}>
-      <aside className={s.rail}>
-        <button type="button" className={s.brand} onClick={() => navigate("Обзор")}>
-          <span aria-hidden="true" className={s.mark} /><strong>Relic <em>Team</em></strong>
+  function taskList(items: Assignment[]) {
+    return items.length ? items.map((row) => {
+      const { project, task } = row;
+      return <div key={project.id + task.id} className={s.task} data-done={task.done}>
+        <input aria-label={task.title} type="checkbox" checked={task.done} onChange={() => toggle(row)} />
+        <button className={s.taskName} onClick={() => setEditor({ kind: "Задача", projectId: project.id, task })}>
+          <b>{task.urgent && <em>Срочно</em>}{task.title}</b><small>{memberName(task.assignee)} · {task.hours} ч</small>
         </button>
-        <nav className={s.nav} aria-label="Relic Team">
-          {VIEWS.map((item, index) => (
-            <button type="button" key={item} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
-              <span aria-hidden="true">{["◉", "▤", "◧", "◎"][index]}</span>{item}
-            </button>
-          ))}
-        </nav>
-        <Link className={s.back} href="/">← Личный Relic</Link>
-      </aside>
+        {!selected && <button className={s.projectLink} onClick={() => openProject(project.id)}>{project.name}</button>}
+        <time className={taskGroup(row, date) === "Просрочено" ? s.red : ""}>{dueLabel(dueOf(row))}</time>
+      </div>;
+    }) : <p className={s.empty}>Задач в этом списке пока нет.</p>;
+  }
 
-      <div className={s.main}>
-        <header className={s.header}>
-          <span>Студия «Контур» <small>Демо</small></span>
-          <span className={s.account}><Avatar name={profile.display_name} avatar={profile.avatar} accent={profile.accent} size={28} />{profile.display_name}</span>
-        </header>
-        <div className={s.content}>
-          <div className={s.titleBar} data-overview={view === "Обзор"}>
-            {view === "Обзор" && <div className={s.waves} aria-hidden="true">
-              {Array.from({ length: 28 }, (_, i) => <i key={i} style={{ transform: `rotate(${i * 3.2}deg) translateX(${i * 2}px)` }} />)}
-            </div>}
-            <div>
-              {view === "Проекты" && selected && <button className={s.textButton} type="button" onClick={() => showProjects("Все")}>← Все проекты</button>}
-              {view === "Обзор" && <time dateTime={date}>{new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</time>}
-              <h1>{titles[view]}</h1>
-              <p>{view === "Обзор" ? `Открытых задач: ${openTasks.length} · Без исполнителя: ${unassigned.length}` : view === "Проекты" && selected ? clientName(selected.clientId) : ""}</p>
-            </div>
-            <button type="button" className={s.primary} aria-expanded={creating} onClick={() => setCreating(!creating)}>
-              {creating ? "Закрыть форму" : "+ Новый проект"}
-            </button>
-          </div>
-          {creating && <ProjectForm studio={studio} deadline={week} onSubmit={createProject} />}
+  function projectList(list: Project[]) {
+    return list.length ? list.map((project) => {
+      const late = project.stage !== "Сдан" && project.deadline < date;
+      const done = project.tasks.filter((item) => item.done).length;
+      return <button key={project.id} className={s.projectRow} onClick={() => openProject(project.id)}>
+        <span className={s.initial}>{clientName(project.clientId)[0]}</span>
+        <span><b>{project.name}</b><small>{clientName(project.clientId)}</small></span>
+        <span className={s.progress}><Bar value={done} max={project.tasks.length} />{done}/{project.tasks.length}</span>
+        <span className={s.status} data-late={late}>{late ? "Просрочено" : project.stage}</span>
+        <time>{dueLabel(project.deadline)}</time>
+      </button>;
+    }) : <p className={s.empty}>Проектов в этом списке пока нет.</p>;
+  }
 
-          {view === "Обзор" && <>
-            <section className={s.metrics} aria-label="Показатели студии">
-              {([
-                ["Активные", "Активные", active.length],
-                ["Сдачи за 7 дней", "Сдачи за 7 дней", due.length],
-                ["Просрочено", "Просрочено", late.length],
-                ["На согласовании", "На согласовании", review.length],
-              ] as const).map(([id, label, count]) => (
-                <button key={id} type="button" onClick={() => showProjects(id)}><span>{label}</span><strong>{count}</strong></button>
-              ))}
-            </section>
-            <div className={s.overview}>
-            <section className={s.panel}>
-              <h2>Требуют внимания</h2>
-              {projectList(attention, "Ближайших сдач, просрочек и согласований нет.")}
-            </section>
-            <section className={s.panel}>
-              <h2>Загрузка команды</h2>
-              {groups.map((member) => {
-                const count = openTasks.filter((task) => task.assignee === member.id).length;
-                return <button type="button" className={s.load} key={member.id} onClick={() => navigate("Команда")}>
-                  <span>{member.name}</span><b>{count}</b>
-                  <progress value={count} max={openTasks.length || 1} aria-label={member.name} />
-                </button>;
-              })}
-            </section>
-            </div>
-          </>}
+  function workload(detail: boolean) {
+    return studio.members.map((member) => {
+      const hours = weekLoad(rows, member.id, date);
+      const count = rows.filter(({ task }) => !task.done && task.assignee === member.id).length;
+      return <div key={member.id} className={s.person}>
+        <button className={s.load} onClick={() => showTasks("Все", member.id)} data-over={hours > member.capacity}>
+          <span className={s.initial}>{member.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span>
+          <span><b>{member.name}</b><small>{member.role}{detail && ` · Открыто задач: ${count}`}</small></span>
+          <span className={s.hours}>{hours} / {member.capacity} ч<Bar value={hours} max={member.capacity} /></span>
+        </button>
+        {detail && <button className={s.link} onClick={() => setEditor({ kind: "Участник", member })}>Изменить</button>}
+      </div>;
+    });
+  }
 
-          {view === "Проекты" && (selected ? (
-            <ProjectDetails key={selected.id} project={selected} change={(update) => changeProject(selected.id, update)} />
-          ) : (
-            <section className={s.panel} aria-label="Список проектов">
-              <div className={s.filters}>
-                {FILTERS.map((item) => <button key={item} type="button" aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}
-                {clientFilter && <button type="button" onClick={() => setClientFilter("")}>{clientName(clientFilter)} ×</button>}
-              </div>
-              {projectList(visible, "Здесь пока нет проектов.")}
-            </section>
-          ))}
-
-          {view === "Клиенты" && <div className={s.cards}>
-            {studio.clients.map((client) => {
-              const projects = studio.projects.filter((project) => project.clientId === client.id);
-              const inProgress = projects.filter((project) => project.stage !== "Сдан").length;
-              return <button type="button" className={s.card} key={client.id} onClick={() => showProjects("Все", client.id)}>
-                <strong>{client.name}</strong><small>Проектов в работе: {inProgress}</small>
-              </button>;
-            })}
-          </div>}
-
-          {view === "Команда" && <div className={s.cards}>
-            {groups.map((member) => {
-              const assigned = active.flatMap((project) => project.tasks
-                .filter((task) => task.assignee === member.id && !task.done)
-                .map((task) => ({ task, project })));
-              return <section className={s.card} key={member.id}>
-                <strong>{member.name}</strong><small>{member.role} · Открытых задач: {assigned.length}</small>
-                {assigned.map(({ project, task }) => (
-                  <button className={s.textButton} type="button" key={`${project.id}:${task.id}`} onClick={() => openProject(project.id)}>{task.title} ↗</button>
-                ))}
-              </section>;
-            })}
-          </div>}
-          <footer className={s.footer}>{saved ? "Демо-данные. Изменения сохраняются в этом браузере." : "Хранилище недоступно. Изменения сохранятся только до закрытия страницы."}</footer>
+  return <main className={s.shell}>
+    <header className={s.header}>
+      <div className={s.top}>
+        <button className={s.brand} onClick={() => navigate("Обзор")}>relic<i /> <span>Team</span></button>
+        <nav className={s.nav} aria-label="Relic Team">{VIEWS.map((item) =>
+          <button key={item} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
+            <Icon name={item} />{item}
+          </button>)}</nav>
+        <Link className={s.back} href="/"><Icon name="back" />Личный Relic</Link>
+        <Avatar name={profile.display_name} avatar={profile.avatar} accent={profile.accent} size={34} />
+      </div>
+    </header>
+    <div key={view + openId} className={s.content}>
+      <div className={s.titleBar}>
+        <div>
+          {selected ? <button className={s.link} onClick={() => navigate("Проекты")}>← Проекты · {clientName(selected.project.clientId)}</button>
+            : <small>Студия «Контур» <span>Демо</span></small>}
+          <h1>{selected?.project.name ?? titles[view]}</h1>
+        </div>
+        <div className={s.actions}>
+          {(view === "Обзор" || view === "Аналитика") && <label className={s.period}>
+            <Icon name="calendar" /><select aria-label="Период финансового отчёта" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              {[7, 30, 90].map((n) => <option value={n} key={n}>{n} дней</option>)}
+            </select></label>}
+          <button className={s.primary} onClick={create}><Icon name="plus" />{selected ? "Новая задача" : actions[view]}</button>
         </div>
       </div>
-    </main>
-  );
-}
 
-function ProjectForm({ studio, deadline, onSubmit }: { studio: Studio; deadline: string; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  const [client, setClient] = useState(studio.clients[0]?.id ?? "");
-  return (
-    <form className={s.form} onSubmit={onSubmit}>
-      <label>Название<input name="name" required maxLength={90} /></label>
-      <label>Клиент<select name="client" value={client} onChange={(event) => setClient(event.target.value)}>
-        {studio.clients.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        <option value="">Добавить клиента</option>
-      </select></label>
-      {!client && <label>Название клиента<input name="newClient" required maxLength={70} /></label>}
-      <label>Срок сдачи<input name="deadline" type="date" required defaultValue={deadline} /></label>
-      <label>Шаблон<select name="template"><option value="delivery">Клиентский проект</option><option value="empty">Пустой проект</option></select></label>
-      <button className={s.primary} type="submit">Создать проект</button>
-    </form>
-  );
-}
+      {(view === "Обзор" || view === "Аналитика") && <>
+        <Metrics report={report} days={days} debt={debt} current={view === "Аналитика" ? category : undefined}
+          open={(next) => { if (view !== "Аналитика") navigate("Аналитика"); setCategory(next); }} />
+        <div className={s.split}>
+          <CashChart key={days} report={report} days={days} />
+          {view === "Обзор" ? <TaskRing rows={rows} date={date} open={(next) => showTasks(next)} /> :
+            <section className={s.panel}>
+              <h2>Поступления по клиентам</h2>
+              {studio.clients.map((client) => {
+                const ids = studio.projects.filter((p) => p.clientId === client.id).map((p) => p.id);
+                const income = report.entries.filter((item) => ids.includes(item.projectId) && item.kind === "income").reduce((sum, item) => sum + item.amount, 0);
+                return { client, income };
+              }).sort((a, b) => b.income - a.income).map(({ client, income }) =>
+                <button key={client.id} className={s.clientIncome} onClick={() => { navigate("Проекты"); setClientFilter(client.id); }}>
+                  {client.name}<b>{rub(income)}</b><Bar value={income} max={report.income} />
+                </button>)}
+            </section>}
+        </div>
+      </>}
 
-function ProjectDetails({ project, change }: { project: Project; change: (update: (project: Project) => Project) => void }) {
-  const complete = project.tasks.filter((task) => task.done).length;
+      {view === "Обзор" && <>
+        <div className={s.split}>
+          <section className={s.panel}>
+            <div className={s.panelHead}><h2>Активные проекты</h2><button className={s.link} onClick={() => navigate("Проекты")}>Все проекты <Icon name="next" /></button></div>
+            {projectList([...active].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5))}
+          </section>
+          <section className={s.panel}>
+            <div className={s.panelHead}><h2>Загрузка команды</h2><button className={s.link} onClick={() => navigate("Команда")}>7 дней <Icon name="next" /></button></div>
+            {workload(false)}
+          </section>
+        </div>
+        <section className={s.panel}>
+          <div className={s.panelHead}><h2>Ближайшие задачи</h2><button className={s.link} onClick={() => showTasks("Без исполнителя")}>Без исполнителя · {rows.filter(({ task }) => !task.done && !task.assignee).length}</button></div>
+          {taskList(rows.filter(({ task }) => !task.done).slice(0, 5))}
+        </section>
+      </>}
 
-  function updateTask(id: string, patch: Partial<Pick<Task, "done" | "assignee">>) {
-    change((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? { ...task, ...patch } : task) }));
-  }
+      {view === "Аналитика" && <ProjectBreakdown studio={studio} report={report} open={openProject} />}
+      {view === "Аналитика" && <section className={s.panel}>
+        <div className={s.panelHead}><h2>{{ income: "Поступления", expense: "Расходы", balance: "Все операции", debt: "Остатки по договорам" }[category]}</h2>
+          {category !== "balance" && <button className={s.link} onClick={() => setCategory("balance")}>Все операции</button>}
+        </div>
+        {category === "debt" ? stats.map(({ project, debt, income }) =>
+          <button key={project.id} className={s.entry} onClick={() => openProject(project.id)}>
+            <span>{project.name}<small>Получено {rub(income)} из {rub(project.budget ?? 0)}</small></span><b>{rub(debt)}</b>
+          </button>) : entries.length ? entries.map((entry) =>
+          <button key={entry.id} className={s.entry} onClick={() => setEditor({ kind: "Операция", payment: entry })}>
+            <span>{entry.note || (entry.kind === "income" ? "Поступление" : "Расход")}<small>{shortDate(entry.date)} · {studio.projects.find((item) => item.id === entry.projectId)?.name}</small></span>
+            <b className={entry.kind === "income" ? s.green : s.red}>{rub(entry.kind === "income" ? entry.amount : -entry.amount, true)}</b>
+          </button>) : <p className={s.empty}>За этот период операций нет.</p>}
+      </section>}
 
-  return (
-    <section className={s.panel}>
-      <div className={s.details}>
-        <label>Статус<select value={project.stage} onChange={(event) => {
-          const stage = event.target.value as Stage;
-          change((current) => ({ ...current, stage }));
-        }}>{STAGES.map((stage) => <option key={stage}>{stage}</option>)}</select></label>
-        <label>Срок сдачи<input type="date" required value={project.deadline} onChange={(event) => {
-          const deadline = event.target.value;
-          if (deadline) change((current) => ({ ...current, deadline }));
-        }} /></label>
-      </div>
+      {view === "Проекты" && (selected ? <>
+        <section className={s.panel}>
+          <div className={s.panelHead}><h2>{selected.project.stage} · {shortDate(selected.project.deadline)}</h2>
+            <button className={s.link} onClick={() => setEditor({ kind: "Проект", project: selected.project })}>Изменить проект</button>
+          </div>
+          <div className={s.summary}>
+            <span>Договор<b>{rub(selected.project.budget ?? 0)}</b></span><span>Получено<b>{rub(selected.income)}</b></span>
+            <span>Расходы<b>{rub(selected.expense)}</b></span><span>К оплате<b>{rub(selected.debt)}</b></span>
+          </div>
+          <button className={s.link} onClick={() => setEditor({ kind: "Операция", projectId: openId })}>+ Добавить операцию</button>
+        </section>
+        <section className={s.panel}><h2>Задачи проекта</h2>{taskList(rows.filter(({ project }) => project.id === openId))}</section>
+      </> : <section className={s.panel}>
+        <div className={s.filters}>
+          {FILTERS.map((item) => <button key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item} · {queues[item].filter((p) => !clientFilter || p.clientId === clientFilter).length}</button>)}
+          {clientFilter && <button onClick={() => setClientFilter("")}>{clientName(clientFilter)} ×</button>}
+        </div>
+        {projectList(visible)}
+      </section>)}
 
-      <h2>Задачи <small>{complete} из {project.tasks.length}</small></h2>
-      {project.tasks.map((task) => (
-        <div className={s.task} key={task.id}>
-          <label><input type="checkbox" checked={task.done} onChange={(event) => updateTask(task.id, { done: event.target.checked })} /><span>{task.title}</span></label>
-          <select aria-label={`Ответственный за «${task.title}»`} value={task.assignee} onChange={(event) => updateTask(task.id, { assignee: event.target.value })}>
-            <option value="">Не назначен</option>
-            {MEMBERS.map((member) => <option key={member.id} value={member.id}>{member.name}</option>)}
+      {view === "Задачи" && <section className={s.panel}>
+        <div className={s.filters}>
+          {TASK_FILTERS.map((item) => <button key={item} aria-pressed={taskFilter === item} onClick={() => setTaskFilter(item)}>{item}</button>)}
+          <select aria-label="Исполнитель" value={who} onChange={(e) => setWho(e.target.value)}>
+            <option value="all">Все участники</option>
+            {studio.members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </div>
-      ))}
-      <form className={s.addTask} onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const title = String(new FormData(form).get("task")).trim();
-        if (!title) return;
-        const task = { id: crypto.randomUUID(), title, assignee: "", done: false };
-        change((current) => ({ ...current, tasks: [...current.tasks, task] }));
-        form.reset();
-      }}>
-        <input aria-label="Новая задача" name="task" placeholder="Новая задача" required maxLength={120} />
-        <button type="submit" className={s.primary}>Добавить</button>
-      </form>
-    </section>
-  );
+        {taskList(filtered)}
+      </section>}
+
+      {view === "Команда" && <section className={s.panel}>
+        <h2>Загрузка на 7 дней</h2>
+        <p className={s.hint}>Часы по открытым задачам со сроком до {shortDate(week)} включительно, в том числе просроченным.</p>
+        {workload(true)}
+        <button className={s.link} onClick={() => showTasks("Без исполнителя")}>Распределить задачи без исполнителя <Icon name="next" /></button>
+      </section>}
+
+      {view === "Клиенты" && <div className={s.cards}>
+        {studio.clients.map((client) => {
+          const list = stats.filter((row) => row.project.clientId === client.id);
+          return <button className={s.panel} key={client.id} onClick={() => { navigate("Проекты"); setClientFilter(client.id); }}>
+            <strong>{client.name}</strong><small>Проектов в работе · {list.filter((row) => row.project.stage !== STAGES[2]).length}</small>
+            <p>Получено <b>{rub(list.reduce((sum, item) => sum + item.income, 0))}</b></p>
+            <p>К оплате <b>{rub(list.reduce((sum, item) => sum + item.debt, 0))}</b></p>
+          </button>;
+        })}
+      </div>}
+      <footer className={s.footer}>{saved ? "Демостудия · Изменения хранятся в этом браузере" : "Хранилище недоступно. Правки сохранятся только до закрытия страницы."}</footer>
+    </div>
+    {undo && !editor && <div role="status" className={s.toast}>
+      {undo.text}<button onClick={() => save(undo.studio)}>Отменить</button>
+    </div>}
+    {editor && <EditorDialog editor={editor} studio={studio} close={() => setEditor(null)} save={save} />}
+  </main>;
 }
