@@ -312,3 +312,7 @@
   .titleBar:has(.day) > div:first-child { display: contents; }
   .titleBar:has(.day) .day { font-size: 15px; }
 }
+.shell .brand i { background: #785cf4; }
+.nav button[aria-current] { color: #5845b0; background: #f0edff; }
+.shell .link { color: #5947b8; }
+.form input[type="checkbox"] { accent-color: #6751ce; }

@@ -8,9 +8,10 @@ import type { Profile } from "@/lib/supabase";
 import { Avatar } from "../Avatar";
 import { CashChart, Metrics, ProjectBreakdown, projectStats, shortDate, taskGroup, TASK_FILTERS, type Category, type TaskFilter } from "./Analytics";
 import { EditorDialog, type Editor } from "./Editors";
+import { Roster } from "./People";
 import { Today } from "./Today";
 import { Icon } from "./Icon";
-import { dueOf, periodData, seedStudio, STAGES, upgradeStudio, weekLoad, type Assignment, type Project, type Studio } from "./model";
+import { dueOf, periodData, seedStudio, STAGES, upgradeStudio, type Assignment, type Project, type Studio } from "./model";
 import s from "./team.module.css";
 
 const VIEWS = ["Обзор", "Проекты", "Задачи", "Команда", "Клиенты", "Аналитика"] as const;
@@ -18,15 +19,23 @@ type View = typeof VIEWS[number];
 const FILTERS = ["Все", "Активные", "Сдачи за 7 дней", "Просрочено", "На согласовании", "Сдан"] as const;
 type Filter = typeof FILTERS[number];
 const titles = { Обзор: "Сегодня", Аналитика: "Финансы", Проекты: "Проекты", Задачи: "Задачи", Команда: "Команда", Клиенты: "Клиенты" };
-const actions = { Обзор: "Новый проект", Проекты: "Новый проект", Команда: "Участник", Задачи: "Новая задача", Аналитика: "Операция", Клиенты: "Новый проект" };
+const actions = { Обзор: "Новый проект", Проекты: "Новый проект", Команда: "Добавить сотрудника", Задачи: "Новая задача", Аналитика: "Операция", Клиенты: "Новый проект" };
 
 function loadStudio(key: string, demo: boolean, profile: Profile) {
   try {
     const saved = localStorage.getItem(key);
-    if (saved) return upgradeStudio(JSON.parse(saved));
+    if (saved) {
+      const studio = upgradeStudio(JSON.parse(saved));
+      const owner = studio.members.find((member) => member.id === profile.id);
+      if (owner) {
+        owner.profile = { id: profile.id, username: profile.username };
+        owner.manage ??= true;
+      }
+      return studio;
+    }
     return demo ? seedStudio() : {
       projects: [], payments: [], clients: [],
-      members: [{ id: profile.id, name: profile.display_name || profile.username, role: "Руководитель", capacity: 40 }],
+      members: [{ id: profile.id, name: profile.display_name || profile.username, role: "Руководитель", manage: true, profile: { id: profile.id, username: profile.username }, capacity: 40 }],
     };
   } catch {
     return null;
@@ -158,7 +167,7 @@ function Workspace({ profile, demo, switchMode }: { profile: Profile; demo: bool
     .sort((a, b) => Number(a.task.done) - Number(b.task.done) || Number(!!b.task.urgent) - Number(!!a.task.urgent) || dueOf(a).localeCompare(dueOf(b)));
   const filtered = rows.filter((row) => {
     if (who !== "all" && row.task.assignee !== who) return false;
-    if (taskFilter === "Без исполнителя") return !row.task.assignee && !row.task.done;
+    if (taskFilter === "Без исполнителя") return row.project.stage !== "Сдан" && !row.task.assignee && !row.task.done;
     if (taskFilter === "Срочные") return row.task.urgent && !row.task.done;
     return taskFilter === "Все" || taskGroup(row, date) === taskFilter;
   });
@@ -195,21 +204,6 @@ function Workspace({ profile, demo, switchMode }: { profile: Profile; demo: bool
         <time>{dueLabel(project.deadline)}</time>
       </button>;
     }) : <p className={s.empty}>Проектов в этом списке пока нет.</p>;
-  }
-
-  function workload() {
-    return studio.members.map((member) => {
-      const hours = weekLoad(rows, member.id, date);
-      const count = rows.filter(({ task }) => !task.done && task.assignee === member.id).length;
-      return <div key={member.id} className={s.person}>
-        <button className={s.load} onClick={() => showTasks("Все", member.id)} data-over={hours > member.capacity}>
-          <span className={s.initial}>{member.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span>
-          <span><b>{member.name}</b><small>{member.role} · Открыто задач: {count}</small></span>
-          <span className={s.hours}>{hours} / {member.capacity} ч<Bar value={hours} max={member.capacity} /></span>
-        </button>
-        <button className={s.link} onClick={() => setEditor({ kind: "Участник", member })}>Изменить</button>
-      </div>;
-    });
   }
 
   return <main className={s.shell}>
@@ -281,6 +275,7 @@ function Workspace({ profile, demo, switchMode }: { profile: Profile; demo: bool
           <div className={s.panelHead}><h2>{selected.project.stage} · {shortDate(selected.project.deadline)}</h2>
             <button className={s.link} onClick={() => setEditor({ kind: "Проект", project: selected.project })}>Изменить проект</button>
           </div>
+          <p className={s.hint}>Руководитель · {selected.project.lead ? memberName(selected.project.lead) : "Не назначен"}</p>
           <div className={s.summary}>
             <span>Договор<b>{rub(selected.project.budget ?? 0)}</b></span><span>Получено<b>{rub(selected.income)}</b></span>
             <span>Расходы<b>{rub(selected.expense)}</b></span><span>К оплате<b>{rub(selected.debt)}</b></span>
@@ -307,12 +302,13 @@ function Workspace({ profile, demo, switchMode }: { profile: Profile; demo: bool
         {taskList(filtered)}
       </section>}
 
-      {view === "Команда" && <section className={s.panel}>
-        <h2>Загрузка на 7 дней</h2>
-        <p className={s.hint}>Часы по открытым задачам со сроком до {shortDate(week)} включительно, в том числе просроченным.</p>
-        {workload()}
-        <button className={s.link} onClick={() => showTasks("Без исполнителя")}>Распределить задачи без исполнителя <Icon name="next" /></button>
-      </section>}
+      {view === "Команда" && <>
+        <Roster save={save} studio={studio} rows={rows} date={date} project={openProject}
+          tasks={(member) => showTasks("Все", member.id)}
+          edit={(member) => setEditor({ kind: "Участник", member })}
+          assign={(member) => setEditor({ kind: "Задача", projectId: active[0].id, assignee: member.id })} />
+        <button className={s.link} onClick={() => showTasks("Без исполнителя")}>Без исполнителя · {rows.filter(({ task, project }) => !task.done && !task.assignee && project.stage !== "Сдан").length} <Icon name="next" /></button>
+      </>}
 
       {view === "Клиенты" && !studio.clients.length && <p className={s.empty}>Добавьте клиента при создании проекта.</p>}
       {view === "Клиенты" && <div className={s.cards}>

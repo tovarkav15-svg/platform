@@ -70,7 +70,7 @@ export function Today(props: Props) {
       <h2>Требуют решения <span>{items.length}</span></h2>
       {items.map((item) => <div key={item.id}>
         <button className={s.row} aria-pressed={(compact ? picked : current.id) === item.id} onClick={() => setPicked(compact && picked === item.id ? "" : item.id)}>
-          <span className={s.dot} data-late={item.date < date} />
+          <span className={s.dot} data-kind={item.amount ? "money" : item.task ? "task" : "review"} data-late={item.date < date} />
           <span><b>{item.title}</b><small>{client(item.project)} · {item.project.name}</small></span>
           <span className={s.reason} data-late={item.date < date}>{item.reason}<small>{dueLabel(item.date)}</small></span>
         </button>
@@ -94,11 +94,12 @@ function Decision({ studio, rows, item, openProject, edit, save, toggle, date }:
   return <div className={s.detail}>
     <button className={s.project} onClick={() => openProject(project.id)}>{project.name} ↗</button>
     <h2>{item.title}</h2>
+    {project.lead && <small>Ведёт проект · {studio.members.find((m) => m.id === project.lead)?.name}</small>}
     {task ? <>
       <label>Исполнитель
         <select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           <option value="">Не назначен</option>
-          {studio.members.map((member) => {
+          {studio.members.filter((m) => m.execute !== false || m.id === task.assignee).map((member) => {
             const hours = weekLoad(rows.filter((row) => row.task !== task), member.id, date);
             const free = member.capacity - hours;
             return <option key={member.id} value={member.id}>{member.name} · {free >= 0 ? "свободно " + free + " ч" : "перегруз " + -free + " ч"}</option>;

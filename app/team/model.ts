@@ -2,18 +2,22 @@ import { addDays, iso, today } from "@/lib/plans";
 
 export const STAGES = ["В работе", "На согласовании", "Сдан"] as const;
 export type Stage = typeof STAGES[number];
-export type Member = { id: string; name: string; role: string; capacity: number };
+export type Member = {
+  id: string; name: string; role: string; capacity: number;
+  department?: string; duties?: string; execute?: boolean; manage?: boolean;
+  profile?: { id: string; username: string };
+};
 export type Client = { id: string; name: string };
 export type Task = { id: string; title: string; assignee: string; done: boolean; due?: string; hours?: number; urgent?: boolean };
-export type Project = { id: string; clientId: string; name: string; deadline: string; stage: Stage; tasks: Task[]; paymentDue?: string; budget?: number };
+export type Project = { id: string; clientId: string; lead?: string; name: string; deadline: string; stage: Stage; tasks: Task[]; paymentDue?: string; budget?: number };
 export type Payment = { id: string; projectId: string; date: string; amount: number; kind: "income" | "expense"; note: string };
 export type Studio = { clients: Client[]; projects: Project[]; members: Member[]; payments: Payment[] };
 export type Assignment = { task: Task; project: Project };
 
 export const MEMBERS: Member[] = [
-  { id: "anya", name: "Анна Белова", role: "Дизайн", capacity: 32 },
-  { id: "sasha", name: "Александр Ким", role: "Продакшн", capacity: 40 },
-  { id: "misha", name: "Михаил Орлов", role: "Работа с клиентами", capacity: 30 },
+  { id: "anya", name: "Анна Белова", role: "Дизайнер", department: "Креатив", capacity: 32 },
+  { id: "sasha", name: "Александр Ким", role: "Продюсер", department: "Продакшн", manage: true, capacity: 40 },
+  { id: "misha", name: "Михаил Орлов", role: "Аккаунт-менеджер", department: "Клиенты", manage: true, capacity: 30 },
 ];
 
 export function seedStudio(): Studio {
@@ -21,7 +25,7 @@ export function seedStudio(): Studio {
   return upgradeStudio({
     clients: [{ id: "north", name: "Бюро Север" }, { id: "form", name: "Форма" }, { id: "line", name: "Линия" }],
     projects: [
-      { id: "site", paymentDue: date(0), clientId: "north", name: "Сайт дизайн-бюро", deadline: date(2), stage: "На согласовании", tasks: [
+      { id: "site", lead: "misha", paymentDue: date(0), clientId: "north", name: "Сайт дизайн-бюро", deadline: date(2), stage: "На согласовании", tasks: [
         { id: "brief", title: "Собрать бриф", assignee: "misha", done: true },
         { id: "desktop", title: "Подготовить главную", assignee: "anya", done: true },
         { id: "approve", title: "Согласовать главную с клиентом", assignee: "misha", done: false },
@@ -108,6 +112,6 @@ export function dueOf({ project, task }: Assignment) {
 
 export function weekLoad(rows: Assignment[], memberId: string, date = today()) {
   const end = iso(addDays(new Date(date + "T12:00:00"), 6));
-  return rows.filter((row) => row.task.assignee === memberId && !row.task.done && dueOf(row) <= end)
+  return rows.filter((row) => row.project.stage !== "Сдан" && row.task.assignee === memberId && !row.task.done && dueOf(row) <= end)
     .reduce((hours, row) => hours + (row.task.hours ?? 0), 0);
 }

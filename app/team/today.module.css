@@ -58,3 +58,9 @@
   .row b { font-size: 15px; }
 }
 @media (prefers-reduced-motion: reduce) { .detail, .list .row::before { animation: none; } }
+.list .row[aria-pressed=true] { background: #f7f6fe; }
+.list .row[aria-pressed=true]::before { background: #8069ea; }
+.dot[data-kind="money"]:not([data-late=true]) { background: #23a681; }
+.dot[data-kind="task"]:not([data-late=true]) { background: #e3a343; }
+.dot[data-kind="review"]:not([data-late=true]) { background: #8165e9; }
+.detail .project { color: #5d4cb1; }
