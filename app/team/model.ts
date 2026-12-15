@@ -5,7 +5,7 @@ export type Stage = typeof STAGES[number];
 export type Member = { id: string; name: string; role: string; capacity: number };
 export type Client = { id: string; name: string };
 export type Task = { id: string; title: string; assignee: string; done: boolean; due?: string; hours?: number; urgent?: boolean };
-export type Project = { id: string; clientId: string; name: string; deadline: string; stage: Stage; tasks: Task[]; budget?: number };
+export type Project = { id: string; clientId: string; name: string; deadline: string; stage: Stage; tasks: Task[]; paymentDue?: string; budget?: number };
 export type Payment = { id: string; projectId: string; date: string; amount: number; kind: "income" | "expense"; note: string };
 export type Studio = { clients: Client[]; projects: Project[]; members: Member[]; payments: Payment[] };
 export type Assignment = { task: Task; project: Project };
@@ -21,7 +21,7 @@ export function seedStudio(): Studio {
   return upgradeStudio({
     clients: [{ id: "north", name: "Бюро Север" }, { id: "form", name: "Форма" }, { id: "line", name: "Линия" }],
     projects: [
-      { id: "site", clientId: "north", name: "Сайт дизайн-бюро", deadline: date(2), stage: "На согласовании", tasks: [
+      { id: "site", paymentDue: date(0), clientId: "north", name: "Сайт дизайн-бюро", deadline: date(2), stage: "На согласовании", tasks: [
         { id: "brief", title: "Собрать бриф", assignee: "misha", done: true },
         { id: "desktop", title: "Подготовить главную", assignee: "anya", done: true },
         { id: "approve", title: "Согласовать главную с клиентом", assignee: "misha", done: false },

@@ -105,31 +105,6 @@ export function CashChart({ report, days }: { report: Report; days: number }) {
   </section>;
 }
 
-export function TaskRing({ rows, date, open }: { rows: Assignment[]; date: string; open: (filter: TaskFilter) => void }) {
-  const slices = (["Готово", "В работе", "Просрочено"] as const).map((label) => ({
-    label, count: rows.filter((row) => taskGroup(row, date) === label).length,
-  }));
-  const total = rows.length || 1;
-  return <section className={s.panel}>
-    <div className={s.panelHead}><h2>Задачи</h2><button className={s.link} onClick={() => open("Все")}>Все задачи <Icon name="next" /></button></div>
-    <div className={s.ring}>
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <circle cx="60" cy="60" r="51" fill="none" stroke="#f3f4f8" strokeWidth="12" />
-        {slices.map(({ label, count }, index) => {
-          const offset = slices.slice(0, index).reduce((sum, item) => sum + item.count, 0) / total * 100;
-          const size = count / total * 100;
-          return count > 0 && <circle key={label} cx="60" cy="60" r="51" fill="none" strokeWidth="12"
-            pathLength={100} stroke={["#27b58b", "#8067fc", "#ff8c70"][index]}
-            strokeDasharray={`${size === 100 ? 100 : size * .98} 100`} strokeDashoffset={-offset} />;
-        })}
-      </svg>
-      <strong><CountUp value={slices[0].count / total * 100} />%</strong><small>выполнено</small>
-    </div>
-    <div className={s.ringList}>{slices.map(({ label, count }) => <button key={label} onClick={() => open(label)}>
-      <span>{label}</span><b>{count}</b></button>)}</div>
-  </section>;
-}
-
 export function ProjectBreakdown({ studio, report, open }: { studio: Studio; report: Report; open: (id: string) => void }) {
   const projects = studio.projects.map((project) => ({
     project, ...totals(report.entries.filter((entry) => entry.projectId === project.id)),

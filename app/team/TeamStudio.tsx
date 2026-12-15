@@ -6,24 +6,28 @@ import { addDays, dueLabel, iso, today } from "@/lib/plans";
 import { rub } from "@/lib/workspace";
 import type { Profile } from "@/lib/supabase";
 import { Avatar } from "../Avatar";
-import { CashChart, Metrics, ProjectBreakdown, projectStats, shortDate, taskGroup, TaskRing, TASK_FILTERS, type Category, type TaskFilter } from "./Analytics";
+import { CashChart, Metrics, ProjectBreakdown, projectStats, shortDate, taskGroup, TASK_FILTERS, type Category, type TaskFilter } from "./Analytics";
 import { EditorDialog, type Editor } from "./Editors";
+import { Today } from "./Today";
 import { Icon } from "./Icon";
 import { dueOf, periodData, seedStudio, STAGES, upgradeStudio, weekLoad, type Assignment, type Project, type Studio } from "./model";
 import s from "./team.module.css";
 
-const VIEWS = ["Обзор", "Аналитика", "Проекты", "Задачи", "Команда", "Клиенты"] as const;
+const VIEWS = ["Обзор", "Проекты", "Задачи", "Команда", "Клиенты", "Аналитика"] as const;
 type View = typeof VIEWS[number];
 const FILTERS = ["Все", "Активные", "Сдачи за 7 дней", "Просрочено", "На согласовании", "Сдан"] as const;
 type Filter = typeof FILTERS[number];
-const titles = { Обзор: "Обзор агентства", Аналитика: "Финансовая аналитика", Проекты: "Проекты", Задачи: "Задачи", Команда: "Команда", Клиенты: "Клиенты" };
+const titles = { Обзор: "Сегодня", Аналитика: "Финансы", Проекты: "Проекты", Задачи: "Задачи", Команда: "Команда", Клиенты: "Клиенты" };
 const actions = { Обзор: "Новый проект", Проекты: "Новый проект", Команда: "Участник", Задачи: "Новая задача", Аналитика: "Операция", Клиенты: "Новый проект" };
 
-function loadStudio(key: string) {
+function loadStudio(key: string, demo: boolean, profile: Profile) {
   try {
     const saved = localStorage.getItem(key);
     if (saved) return upgradeStudio(JSON.parse(saved));
-    return seedStudio();
+    return demo ? seedStudio() : {
+      projects: [], payments: [], clients: [],
+      members: [{ id: profile.id, name: profile.display_name || profile.username, role: "Руководитель", capacity: 40 }],
+    };
   } catch {
     return null;
   }
@@ -34,9 +38,23 @@ function Bar({ value, max }: { value: number; max: number }) {
 }
 
 export function TeamStudio({ profile }: { profile: Profile }) {
-  const storageKey = `relic:team:studio:v1:${profile.id}`;
-  const [initial] = useState(() => loadStudio(storageKey));
-  const [studio, setStudio] = useState(initial ?? seedStudio);
+  const [demo, setDemo] = useState(() => {
+    try {
+      const mode = localStorage.getItem("relic:team:mode:" + profile.id);
+      return mode !== "personal";
+    }
+    catch { return false; }
+  });
+  return <Workspace key={String(demo)} profile={profile} demo={demo} switchMode={() => {
+    try { localStorage.setItem("relic:team:mode:" + profile.id, demo ? "personal" : "demo"); } catch {}
+    setDemo(!demo);
+  }} />;
+}
+
+function Workspace({ profile, demo, switchMode }: { profile: Profile; demo: boolean; switchMode: () => void }) {
+  const storageKey = demo ? `relic:team:studio:v1:${profile.id}` : `relic:team:personal:v1:${profile.id}`;
+  const [initial] = useState(() => loadStudio(storageKey, demo, profile));
+  const [studio, setStudio] = useState<Studio>(initial ?? { projects: [], members: [], payments: [], clients: [] });
   const [saved, setSaved] = useState(!!initial);
   useEffect(() => {
     if (!initial) return;
@@ -112,7 +130,8 @@ export function TeamStudio({ profile }: { profile: Profile }) {
 
   function create() {
     setUndo(null);
-    if (view === "Команда") setEditor({ kind: "Участник" });
+    if (!studio.projects.length && (view === "Аналитика" || view === "Задачи")) setEditor({ kind: "Проект" });
+    else if (view === "Команда") setEditor({ kind: "Участник" });
     else if (view === "Аналитика") setEditor({ kind: "Операция" });
     else if (view === "Задачи" || openId) setEditor({ kind: "Задача", projectId: openId || active[0]?.id || studio.projects[0]?.id });
     else setEditor({ kind: "Проект" });
@@ -178,17 +197,17 @@ export function TeamStudio({ profile }: { profile: Profile }) {
     }) : <p className={s.empty}>Проектов в этом списке пока нет.</p>;
   }
 
-  function workload(detail: boolean) {
+  function workload() {
     return studio.members.map((member) => {
       const hours = weekLoad(rows, member.id, date);
       const count = rows.filter(({ task }) => !task.done && task.assignee === member.id).length;
       return <div key={member.id} className={s.person}>
         <button className={s.load} onClick={() => showTasks("Все", member.id)} data-over={hours > member.capacity}>
           <span className={s.initial}>{member.name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("")}</span>
-          <span><b>{member.name}</b><small>{member.role}{detail && ` · Открыто задач: ${count}`}</small></span>
+          <span><b>{member.name}</b><small>{member.role} · Открыто задач: {count}</small></span>
           <span className={s.hours}>{hours} / {member.capacity} ч<Bar value={hours} max={member.capacity} /></span>
         </button>
-        {detail && <button className={s.link} onClick={() => setEditor({ kind: "Участник", member })}>Изменить</button>}
+        <button className={s.link} onClick={() => setEditor({ kind: "Участник", member })}>Изменить</button>
       </div>;
     });
   }
@@ -199,7 +218,7 @@ export function TeamStudio({ profile }: { profile: Profile }) {
         <button className={s.brand} onClick={() => navigate("Обзор")}>relic<i /> <span>Team</span></button>
         <nav className={s.nav} aria-label="Relic Team">{VIEWS.map((item) =>
           <button key={item} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
-            <Icon name={item} />{item}
+            {item === "Обзор" ? "Сегодня" : item === "Аналитика" ? "Финансы" : item}
           </button>)}</nav>
         <Link className={s.back} href="/"><Icon name="back" />Личный Relic</Link>
         <Avatar name={profile.display_name} avatar={profile.avatar} accent={profile.accent} size={34} />
@@ -209,24 +228,23 @@ export function TeamStudio({ profile }: { profile: Profile }) {
       <div className={s.titleBar}>
         <div>
           {selected ? <button className={s.link} onClick={() => navigate("Проекты")}>← Проекты · {clientName(selected.project.clientId)}</button>
-            : <small>Студия «Контур» <span>Демо</span></small>}
-          <h1>{selected?.project.name ?? titles[view]}</h1>
+            : <button className={s.mode} onClick={switchMode}>{demo ? "Демо · Перейти к своим проектам" : "Открыть пример агентства"}</button>}
+          <h1>{selected?.project.name ?? titles[view]}{view === "Обзор" && <span className={s.day}> {new Date(date+"T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}</span>}</h1>
         </div>
         <div className={s.actions}>
-          {(view === "Обзор" || view === "Аналитика") && <label className={s.period}>
+          {view === "Аналитика" && <label className={s.period}>
             <Icon name="calendar" /><select aria-label="Период финансового отчёта" value={days} onChange={(e) => setDays(Number(e.target.value))}>
               {[7, 30, 90].map((n) => <option value={n} key={n}>{n} дней</option>)}
             </select></label>}
-          <button className={s.primary} onClick={create}><Icon name="plus" />{selected ? "Новая задача" : actions[view]}</button>
+          <button className={s.primary} onClick={create}><Icon name="plus" />{selected ? "Новая задача" : !studio.projects.length && view !== "Команда" ? "Новый проект" : actions[view]}</button>
         </div>
       </div>
 
-      {(view === "Обзор" || view === "Аналитика") && <>
-        <Metrics report={report} days={days} debt={debt} current={view === "Аналитика" ? category : undefined}
-          open={(next) => { if (view !== "Аналитика") navigate("Аналитика"); setCategory(next); }} />
+      {view === "Аналитика" && <>
+        <Metrics report={report} days={days} debt={debt} current={category} open={setCategory} />
         <div className={s.split}>
           <CashChart key={days} report={report} days={days} />
-          {view === "Обзор" ? <TaskRing rows={rows} date={date} open={(next) => showTasks(next)} /> :
+
             <section className={s.panel}>
               <h2>Поступления по клиентам</h2>
               {studio.clients.map((client) => {
@@ -237,26 +255,11 @@ export function TeamStudio({ profile }: { profile: Profile }) {
                 <button key={client.id} className={s.clientIncome} onClick={() => { navigate("Проекты"); setClientFilter(client.id); }}>
                   {client.name}<b>{rub(income)}</b><Bar value={income} max={report.income} />
                 </button>)}
-            </section>}
+            </section>
         </div>
       </>}
 
-      {view === "Обзор" && <>
-        <div className={s.split}>
-          <section className={s.panel}>
-            <div className={s.panelHead}><h2>Активные проекты</h2><button className={s.link} onClick={() => navigate("Проекты")}>Все проекты <Icon name="next" /></button></div>
-            {projectList([...active].sort((a, b) => a.deadline.localeCompare(b.deadline)).slice(0, 5))}
-          </section>
-          <section className={s.panel}>
-            <div className={s.panelHead}><h2>Загрузка команды</h2><button className={s.link} onClick={() => navigate("Команда")}>7 дней <Icon name="next" /></button></div>
-            {workload(false)}
-          </section>
-        </div>
-        <section className={s.panel}>
-          <div className={s.panelHead}><h2>Ближайшие задачи</h2><button className={s.link} onClick={() => showTasks("Без исполнителя")}>Без исполнителя · {rows.filter(({ task }) => !task.done && !task.assignee).length}</button></div>
-          {taskList(rows.filter(({ task }) => !task.done).slice(0, 5))}
-        </section>
-      </>}
+      {view === "Обзор" && <Today studio={studio} rows={rows} date={date} openProject={openProject} edit={setEditor} save={save} toggle={toggle} />}
 
       {view === "Аналитика" && <ProjectBreakdown studio={studio} report={report} open={openProject} />}
       {view === "Аналитика" && <section className={s.panel}>
@@ -307,10 +310,11 @@ export function TeamStudio({ profile }: { profile: Profile }) {
       {view === "Команда" && <section className={s.panel}>
         <h2>Загрузка на 7 дней</h2>
         <p className={s.hint}>Часы по открытым задачам со сроком до {shortDate(week)} включительно, в том числе просроченным.</p>
-        {workload(true)}
+        {workload()}
         <button className={s.link} onClick={() => showTasks("Без исполнителя")}>Распределить задачи без исполнителя <Icon name="next" /></button>
       </section>}
 
+      {view === "Клиенты" && !studio.clients.length && <p className={s.empty}>Добавьте клиента при создании проекта.</p>}
       {view === "Клиенты" && <div className={s.cards}>
         {studio.clients.map((client) => {
           const list = stats.filter((row) => row.project.clientId === client.id);
@@ -321,7 +325,7 @@ export function TeamStudio({ profile }: { profile: Profile }) {
           </button>;
         })}
       </div>}
-      <footer className={s.footer}>{saved ? "Демостудия · Изменения хранятся в этом браузере" : "Хранилище недоступно. Правки сохранятся только до закрытия страницы."}</footer>
+      <footer className={s.footer}>{saved ? "Данные хранятся в этом браузере" : "Хранилище недоступно. Правки сохранятся только до закрытия страницы."}</footer>
     </div>
     {undo && !editor && <div role="status" className={s.toast}>
       {undo.text}<button onClick={() => save(undo.studio)}>Отменить</button>

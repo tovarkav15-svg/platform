@@ -8,7 +8,7 @@ export type Editor =
   | { kind: "Проект"; project?: Project }
   | { kind: "Задача"; projectId: string; task?: Task }
   | { kind: "Участник"; member?: Member }
-  | { kind: "Операция"; projectId?: string; payment?: Payment };
+  | { kind: "Операция"; projectId?: string; amount?: number; payment?: Payment };
 
 export function EditorDialog({ editor, studio, close, save }: {
   editor: Editor; studio: Studio; close: () => void; save: (studio: Studio, openId?: string, message?: string) => void;
@@ -63,7 +63,7 @@ export function EditorDialog({ editor, studio, close, save }: {
           ? ["Собрать бриф", "Подготовить первый вариант", "Согласовать результат", "Передать материалы"] : [];
         const tasks = project?.tasks ?? template.map((title) => ({ id: crypto.randomUUID(), title, assignee: "", done: false, hours: 2 }));
         const stage = STAGES.find((item) => item === field("stage")) ?? STAGES[0];
-        const updated = { id: project?.id ?? id, name, clientId, deadline: field("deadline"), budget: Number(field("budget")), stage, tasks };
+        const updated = { id: project?.id ?? id, name, clientId, deadline: field("deadline"), budget: Number(field("budget")), paymentDue: field("paymentDue"), stage, tasks };
         const projects = project ? studio.projects.map((item) => item.id === project.id ? updated : item) : [...studio.projects, updated];
         save({ ...studio, clients, projects }, updated.id);
         break;
@@ -96,6 +96,7 @@ export function EditorDialog({ editor, studio, close, save }: {
           <label>Срок сдачи<input name="deadline" type="date" required defaultValue={project?.deadline ?? iso(addDays(new Date(), 6))} /></label>
           <label>Договор, ₽<input name="budget" type="number" min="0" max="999999999" defaultValue={project?.budget} placeholder="0" /></label>
         </div>
+        <label>Плановая дата оплаты<input name="paymentDue" type="date" defaultValue={project?.paymentDue} /></label>
         {project ? <label>Статус<select name="stage" defaultValue={project.stage}>{STAGES.map((stage) => <option key={stage}>{stage}</option>)}</select></label>
           : <label>Шаблон<select name="template"><option value="delivery">Клиентский проект</option><option value="empty">Пустой проект</option></select></label>}
       </>}
@@ -120,12 +121,12 @@ export function EditorDialog({ editor, studio, close, save }: {
       {editor.kind === "Участник" && <>
         <label>Роль<input name="role" maxLength={60} defaultValue={member?.role} placeholder="Например, дизайнер" /></label>
         <label>Доступно часов в неделю<input type="number" required name="capacity" min="1" max="168" defaultValue={member?.capacity ?? 40} /></label>
-        <small>Участник появится в списке исполнителей этой демостудии.</small>
+        <small>Участника можно будет назначать на задачи в этом браузере.</small>
       </>}
       {editor.kind === "Операция" && <>
         <label>Тип<select name="kind" defaultValue={payment?.kind}><option value="income">Поступление</option><option value="expense">Расход</option></select></label>
         <div className={s.pair}>
-          <label>Сумма, ₽<input name="amount" type="number" min="1" max="999999999" required defaultValue={payment?.amount} /></label>
+          <label>Сумма, ₽<input name="amount" type="number" min="1" max="999999999" required defaultValue={payment?.amount ?? editor.amount} /></label>
           <label>Дата<input name="date" type="date" max={today()} required defaultValue={payment?.date ?? today()} /></label>
         </div>
         <label>Комментарий<input name="note" maxLength={100} defaultValue={payment?.note} /></label>
