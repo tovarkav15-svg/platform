@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./Icon";
 import { dueLabel } from "@/lib/plans";
 import { rub } from "@/lib/workspace";
 import { projectStats, shortDate } from "./Analytics";
@@ -70,9 +71,11 @@ export function Today(props: Props) {
       <h2>Требуют решения <span>{items.length}</span></h2>
       {items.map((item) => <div key={item.id}>
         <button className={s.row} aria-pressed={(compact ? picked : current.id) === item.id} onClick={() => setPicked(compact && picked === item.id ? "" : item.id)}>
-          <span className={s.dot} data-kind={item.amount ? "money" : item.task ? "task" : "review"} data-late={item.date < date} />
+          <span className={s.dot} data-kind={item.amount ? "money" : item.task ? "task" : "review"} data-late={item.date < date}>
+            <Icon name={item.date < date ? "alert" : item.amount ? "wallet" : item.task ? "Задачи" : "review"} />
+          </span>
           <span><b>{item.title}</b><small>{client(item.project)} · {item.project.name}</small></span>
-          <span className={s.reason} data-late={item.date < date}>{item.reason}<small>{dueLabel(item.date)}</small></span>
+          <span className={s.reason} data-late={item.date < date}><em>{item.reason}</em><small>{dueLabel(item.date)}</small></span>
         </button>
         {compact && picked === item.id && <div className={s.mobile}><Decision item={current} {...props} /></div>}
       </div>)}
@@ -92,26 +95,26 @@ function Decision({ studio, rows, item, openProject, edit, save, toggle, date }:
   }
 
   return <div className={s.detail}>
-    <button className={s.project} onClick={() => openProject(project.id)}>{project.name} ↗</button>
+    <button className={s.project} onClick={() => openProject(project.id)}><Icon name="Проекты" />{project.name}<Icon name="expense" /></button>
     <h2>{item.title}</h2>
     {project.lead && <small>Ведёт проект · {studio.members.find((m) => m.id === project.lead)?.name}</small>}
     {task ? <>
       <label>Исполнитель
-        <select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+        <span className={s.field}><Icon name="Команда" /><select value={assignee} onChange={(e) => setAssignee(e.target.value)}>
           <option value="">Не назначен</option>
           {studio.members.filter((m) => m.execute !== false || m.id === task.assignee).map((member) => {
             const hours = weekLoad(rows.filter((row) => row.task !== task), member.id, date);
             const free = member.capacity - hours;
             return <option key={member.id} value={member.id}>{member.name} · {free >= 0 ? "свободно " + free + " ч" : "перегруз " + -free + " ч"}</option>;
           })}
-        </select>
+        </select><Icon name="down" /></span>
       </label>
-      <small>Доступно на 7 дней без этой задачи · Нужно {task.hours} ч</small>
-      <label>Срок задачи<input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label>
+      <small>Оценка задачи — {task.hours} ч. Свободное время указано на неделю.</small>
+      <label>Срок задачи<span className={s.field}><input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></span></label>
       {deadline > project.deadline && <small className={s.warning}>Сдача проекта раньше — {shortDate(project.deadline)}</small>}
       {changed ? <button className={s.action} disabled={!deadline} onClick={() => update({ ...project, tasks: project.tasks.map((t) =>
         t.id === task.id ? { ...t, assignee, due: deadline === item.date ? task.due : deadline } : t) })}>Сохранить</button>
-        : <button className={s.action} onClick={() => toggle({ project, task })}>Отметить выполненной</button>}
+        : <button className={s.action} onClick={() => toggle({ project, task })}><Icon name="check" />Отметить выполненной</button>}
       <button className={s.secondary} onClick={() => edit({ kind: "Задача", projectId: project.id, task })}>Все параметры задачи</button>
     </> : amount ? <>
       <p>{client} · Остаток по договору</p><strong>{rub(amount)}</strong>

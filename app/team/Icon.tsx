@@ -1,4 +1,10 @@
 const paths = {
+  swap: "M8 3 4 7l4 4 M4 7h15 M16 13l4 4-4 4 M20 17H5",
+  alert: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M12 7v6 M12 16v.2",
+  review: "M21 11a9 8 0 0 1-9 8l-3-.4L4 21l1-5a9 8 0 1 1 16-5 M8 10h8 M8 13h5",
+  wallet: "M3 8V6a2 2 0 0 1 2-2h13v4 M3 8h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M21 12h-5v4h5",
+  check: "M4 12l5 5L20 6",
+  down: "M6 9l6 6 6-6",
   Обзор: "M3 4h7v7H3z M14 4h7v4h-7z M3 15h7v5H3z M14 12h7v8h-7z",
   Задачи: "M9 4H6a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-3 M9 3h6v4H9z M8 14l3 3 5-6",
   Проекты: "M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 10h18",
@@ -17,5 +23,5 @@ const paths = {
 
 export function Icon({ name }: { name: keyof typeof paths }) {
   return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-    strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
+    strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]} /></svg>;
 }

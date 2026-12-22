@@ -209,21 +209,30 @@ function Workspace({ profile, demo, switchMode }: { profile: Profile; demo: bool
   return <main className={s.shell}>
     <header className={s.header}>
       <div className={s.top}>
-        <button className={s.brand} onClick={() => navigate("Обзор")}>relic<i /> <span>Team</span></button>
+        <button className={s.brand} onClick={() => navigate("Обзор")}>
+          <span className={s.symbol} aria-hidden="true"><i /><i /><i /></span>
+          Relic <span>Team</span>
+        </button>
+        <button className={s.mode} onClick={switchMode}
+          aria-label={demo ? "Демо · Перейти к своим проектам" : "Открыть пример агентства"}>
+          <span>{demo ? "Демо" : "Мои проекты"}</span><Icon name="swap" />
+        </button>
         <nav className={s.nav} aria-label="Relic Team">{VIEWS.map((item) =>
           <button key={item} aria-current={view === item ? "page" : undefined} onClick={() => navigate(item)}>
-            {item === "Обзор" ? "Сегодня" : item === "Аналитика" ? "Финансы" : item}
+            <Icon name={item} />{item === "Обзор" ? "Сегодня" : item === "Аналитика" ? "Финансы" : item}
           </button>)}</nav>
-        <Link className={s.back} href="/"><Icon name="back" />Личный Relic</Link>
-        <Avatar name={profile.display_name} avatar={profile.avatar} accent={profile.accent} size={34} />
+        <Link className={s.back} href="/" aria-label="Личный Relic">
+          <Avatar name={profile.display_name} avatar={profile.avatar} accent={profile.accent} size={34} />
+          <span>{profile.display_name || profile.username}<small>Личный Relic</small></span><Icon name="expense" />
+        </Link>
       </div>
     </header>
     <div key={view + openId} className={s.content}>
       <div className={s.titleBar}>
         <div>
-          {selected ? <button className={s.link} onClick={() => navigate("Проекты")}>← Проекты · {clientName(selected.project.clientId)}</button>
-            : <button className={s.mode} onClick={switchMode}>{demo ? "Демо · Перейти к своим проектам" : "Открыть пример агентства"}</button>}
-          <h1>{selected?.project.name ?? titles[view]}{view === "Обзор" && <span className={s.day}> {new Date(date+"T12:00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}</span>}</h1>
+          {selected && <button className={s.link} onClick={() => navigate("Проекты")}>← Проекты · {clientName(selected.project.clientId)}</button>}
+          <h1>{selected?.project.name ?? titles[view]}</h1>
+          {view === "Обзор" && <time className={s.day} dateTime={date}>{new Date(date+"T12:00:00").toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</time>}
         </div>
         <div className={s.actions}>
           {view === "Аналитика" && <label className={s.period}>
